@@ -14,15 +14,29 @@ $last_name  = '';
 $username   = '';
 $errors     = [];
 
-if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
-    $first_name       = trim($_POST['first_name'] ?? '');
-    $last_name        = trim($_POST['last_name'] ?? '');
-    $username         = trim($_POST['username'] ?? '');
-    $password         = $_POST['password'] ?? '';
-    $password_confirm = $_POST['password_confirm'] ?? '';
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+$csrf_token = $_SESSION['csrf_token'];
 
-    if ($first_name === '' || $last_name === '') {
-        $errors[] = "Please enter your first and last name.";
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+    $submitted_csrf = is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '';
+    $first_name       = is_string($_POST['first_name'] ?? null) ? trim($_POST['first_name']) : '';
+    $last_name        = is_string($_POST['last_name'] ?? null) ? trim($_POST['last_name']) : '';
+    $username         = is_string($_POST['username'] ?? null) ? trim($_POST['username']) : '';
+    $password         = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
+    $password_confirm = is_string($_POST['password_confirm'] ?? null) ? $_POST['password_confirm'] : '';
+
+    if (!hash_equals($csrf_token, $submitted_csrf)) {
+        $errors[] = "Your session has expired. Please refresh the page and try again.";
+    }
+
+    if ($first_name === '' || !preg_match('/\A[\p{L}\p{M}][\p{L}\p{M} \'.-]{0,49}\z/u', $first_name)) {
+        $errors[] = "Please enter a valid first name (up to 50 characters).";
+    }
+
+    if ($last_name === '' || !preg_match('/\A[\p{L}\p{M}][\p{L}\p{M} \'.-]{0,49}\z/u', $last_name)) {
+        $errors[] = "Please enter a valid last name (up to 50 characters).";
     }
 
     if (!preg_match('/^[A-Za-z0-9_.-]{3,30}$/', $username)) {
@@ -33,7 +47,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 
     if (strlen($password) < 8) {
         $errors[] = "Password must be at least 8 characters.";
-    } elseif ($password !== $password_confirm) {
+    }
+
+    if ($password !== $password_confirm) {
         $errors[] = "Passwords do not match.";
     }
 
@@ -42,11 +58,16 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 
         if ($new_user) {
             $session->login($new_user);
+            $session->message("Registration successful. Welcome!");
             header("Location: /dashboard");
             exit();
         }
 
-        $errors[] = "Something went wrong creating your account. Please try again.";
+        if (User::username_exists($username)) {
+            $errors[] = "That username is already taken.";
+        } else {
+            $errors[] = "Something went wrong creating your account. Please try again.";
+        }
     }
 }
 ?>
@@ -159,21 +180,22 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             <?php endif; ?>
 
             <form method="post" action="/register">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlentities($csrf_token, ENT_QUOTES, 'UTF-8') ?>">
                 <div class="form-row">
                     <div class="form-group">
                         <label for="first_name">First name</label>
-                        <input id="first_name" name="first_name" type="text" class="form-input" required value="<?php echo htmlentities($first_name) ?>">
+                        <input id="first_name" name="first_name" type="text" class="form-input" required maxlength="50" value="<?php echo htmlentities($first_name) ?>">
                     </div>
 
                     <div class="form-group">
                         <label for="last_name">Last name</label>
-                        <input id="last_name" name="last_name" type="text" class="form-input" required value="<?php echo htmlentities($last_name) ?>">
+                        <input id="last_name" name="last_name" type="text" class="form-input" required maxlength="50" value="<?php echo htmlentities($last_name) ?>">
                     </div>
                 </div>
 
                 <div class="form-group">
                     <label for="username">Username</label>
-                    <input id="username" name="username" type="text" class="form-input" required autocomplete="username" value="<?php echo htmlentities($username) ?>">
+                    <input id="username" name="username" type="text" class="form-input" required maxlength="30" pattern="[A-Za-z0-9_.-]{3,30}" autocomplete="username" value="<?php echo htmlentities($username) ?>">
                 </div>
 
                 <div class="form-group">

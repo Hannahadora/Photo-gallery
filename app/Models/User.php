@@ -17,8 +17,17 @@ class User
 
     public static function get_user_by_id($id)
     {
-        $result_array = self::find_this_query("SELECT * FROM users WHERE id = $id LIMIT 1");
-        return !empty($result_array) ? $result_array[0] : null;
+        global $database;
+
+        $connection = $database->get_connection();
+        $statement = $connection->prepare("SELECT * FROM users WHERE id = ? LIMIT 1");
+        $statement->bind_param("i", $id);
+        $statement->execute();
+        $result = $statement->get_result();
+        $row = $result->fetch_assoc();
+        $statement->close();
+
+        return $row ? self::instantiation($row) : null;
     }
 
     public static function find_this_query($sql)
@@ -40,18 +49,20 @@ class User
     {
         global $database;
 
-        $username = $database->escape_string($username);
+        $connection = $database->get_connection();
+        $statement = $connection->prepare("SELECT * FROM users WHERE username = ? LIMIT 1");
+        $statement->bind_param("s", $username);
+        $statement->execute();
+        $result = $statement->get_result();
+        $row = $result->fetch_assoc();
+        $statement->close();
 
-        $sql = "SELECT * FROM users WHERE username = '{$username}' LIMIT 1";
-        $result_array = self::find_this_query($sql);
-        $user = !empty($result_array) ? array_shift($result_array) : null;
-
-        if (!$user) {
+        if (!$row) {
             return false;
         }
 
-        // Registered users have hashed passwords; older rows may still be plain text.
-        if (password_verify($password, $user->password) || hash_equals((string) $user->password, $password)) {
+        $user = self::instantiation($row);
+        if (password_verify($password, $user->password)) {
             return $user;
         }
 
@@ -62,34 +73,53 @@ class User
     {
         global $database;
 
-        $username = $database->escape_string($username);
-        $result_array = self::find_this_query("SELECT * FROM users WHERE username = '{$username}' LIMIT 1");
+        $connection = $database->get_connection();
+        $statement = $connection->prepare("SELECT id FROM users WHERE username = ? LIMIT 1");
+        $statement->bind_param("s", $username);
+        $statement->execute();
+        $statement->store_result();
+        $exists = $statement->num_rows > 0;
+        $statement->close();
 
-        return !empty($result_array);
+        return $exists;
     }
 
     public static function create($username, $password, $first_name, $last_name)
     {
         global $database;
 
+        $hashed_password = password_hash($password, PASSWORD_DEFAULT);
+        if ($hashed_password === false) {
+            return false;
+        }
+
+        $connection = $database->get_connection();
+
+        try {
+            $statement = $connection->prepare(
+                "INSERT INTO users (username, password, first_name, last_name) VALUES (?, ?, ?, ?)"
+            );
+            $statement->bind_param("ssss", $username, $hashed_password, $first_name, $last_name);
+            $statement->execute();
+            $insert_id = $statement->insert_id;
+            $statement->close();
+        } catch (mysqli_sql_exception $exception) {
+            error_log('User registration failed: ' . $exception->getMessage());
+            return false;
+        }
+
+        if (!$insert_id) {
+            return false;
+        }
+
         $user = new self;
-        $user->username   = $username;
-        $user->password   = password_hash($password, PASSWORD_DEFAULT);
+        $user->id = $insert_id;
+        $user->username = $username;
+        $user->password = $hashed_password;
         $user->first_name = $first_name;
-        $user->last_name  = $last_name;
+        $user->last_name = $last_name;
 
-        $username   = $database->escape_string($user->username);
-        $password   = $database->escape_string($user->password);
-        $first_name = $database->escape_string($user->first_name);
-        $last_name  = $database->escape_string($user->last_name);
-
-        $sql = "INSERT INTO users (username, password, first_name, last_name) "
-             . "VALUES ('{$username}', '{$password}', '{$first_name}', '{$last_name}')";
-        $database->query($sql);
-
-        $user->id = $database->the_insert_id();
-
-        return $user->id ? $user : false;
+        return $user;
     }
 
     public static function instantiation($the_record)
