@@ -57,11 +57,17 @@ class User
         $row = $result->fetch_assoc();
         $statement->close();
 
-        if (!$row) {
+        if (!$row || !is_string($password)) {
             return false;
         }
 
         $user = self::instantiation($row);
+        if (!is_string($user->password) || $user->password === '') {
+            return false;
+        }
+
+        // password_verify() accepts only password hashes. A plain-text database
+        // value therefore cannot authenticate, and no comparison fallback is used.
         if (password_verify($password, $user->password)) {
             return $user;
         }

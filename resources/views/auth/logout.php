@@ -1,10 +1,8 @@
 <?php
-include("../../../config/init.php");
-?>
-
-<?php
+require_once __DIR__ . '/../../../config/init.php';
 
 $session->logout();
-header("Location: /login");
 
+header('Location: /login', true, 302);
+exit();
 ?>

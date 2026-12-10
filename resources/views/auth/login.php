@@ -8,13 +8,14 @@ if ($session->is_signed_in()) {
 }
 
 // Optionally show any auth error passed via session
-$the_message = $_SESSION['message'] ?? null;
+$the_message = $session->message;
+
+$username = '';
+$password = '';
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
-    $username = trim($_POST['username'] ?? '');
-    $password = trim($_POST['password'] ?? '');
-
-    // TODO: Implement authentication logic here, e.g., check against database
+    $username = is_string($_POST['username'] ?? null) ? trim($_POST['username']) : '';
+    $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
 
     $user_found = User::verify_user($username, $password);
 
@@ -22,13 +23,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $session->login($user_found);
         header("Location: /dashboard");
         exit();
-    } else {
-        $the_message = "Invalid username or password.";
     }
-} else {
-    $username = '';
-    $password = '';
-    $the_message = '';
+
+    $the_message = "Invalid username or password.";
 }
 ?>
 
@@ -110,7 +107,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             <?php if(!empty($the_message)): ?>
 
                 <div class="bg-danger">
-                    <p><?php echo $the_message; ?></h4>
+                    <p><?php echo htmlspecialchars($the_message, ENT_QUOTES, 'UTF-8'); ?></p>
                 </div>
 
             <?php endif; ?>
@@ -119,12 +116,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             <form method="post" action="/login">
                 <div class="form-group">
                     <label for="username">Username</label>
-                    <input id="username" name="username" type="text" class="form-input" required required value="<?php echo htmlentities($username) ?>">
+                    <input id="username" name="username" type="text" class="form-input" required value="<?php echo htmlspecialchars($username, ENT_QUOTES, 'UTF-8'); ?>" autocomplete="username">
                 </div>
 
                 <div class="form-group">
                     <label for="password">Password</label>
-                    <input id="password" name="password" type="password" class="form-input" required value="<?php echo htmlentities($password) ?>">
+                    <input id="password" name="password" type="password" class="form-input" required autocomplete="current-password">
                 </div>
 
                 <div class="form-group">
@@ -137,7 +134,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 </div>
 
                 <div class="auth-meta">
-                    <a href="/forgot-password"">Forgot your password?</a>
+                    <a href="/forgot-password">Forgot your password?</a>
                 </div>
             </form>
         </div>
