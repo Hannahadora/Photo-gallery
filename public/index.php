@@ -28,6 +28,11 @@ $render = static function (string $view, string $layout, array $data = []) use (
     require $layout;
 };
 
+if (!$session->is_signed_in()) {
+    header("Location: /login");
+    exit();
+}
+
 switch ($uri) {
 
     case '':

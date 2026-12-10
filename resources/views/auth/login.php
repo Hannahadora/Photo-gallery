@@ -2,6 +2,12 @@
 
 require_once __DIR__ . '/../../../config/init.php';
 
+// Check if the user is signed in before rendering protected views
+if (!$session->is_signed_in()) {
+    header("Location: /login");
+    exit();
+}
+
 if ($session->is_signed_in()) {
     header("Location: /dashboard");
     exit();
