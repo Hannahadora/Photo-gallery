@@ -57,6 +57,14 @@ class User
         $row = $result->fetch_assoc();
         $statement->close();
 
+        /**
+         * Checks if the provided user row exists and if the password is a valid string.
+         *
+         * @param mixed $row The user data row, which can be an associative array or null.
+         * @param string $password The password to validate, expected to be a string.
+         * 
+         * @return void
+         */
         if (!$row || !is_string($password)) {
             return false;
         }
